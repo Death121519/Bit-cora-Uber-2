@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827"><title>Bitácora Uber</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#111827;background:#f3f4f6}
+*{box-sizing:border-box}body{margin:0;padding:16px 14px 40px;max-width:760px;margin:auto}
+header{background:#111827;color:white;padding:20px;border-radius:18px;margin-bottom:14px}
+h1{font-size:22px;margin:0 0 5px} .muted{color:#6b7280;font-size:13px} header .muted{color:#cbd5e1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:white;border-radius:15px;padding:14px;box-shadow:0 1px 4px #0000000c;margin-bottom:10px}
+.metric{font-size:22px;font-weight:750;margin-top:5px;overflow-wrap:anywhere}
+h2{font-size:17px;margin:2px 0 12px}
+label{display:block;font-size:13px;font-weight:650;margin:9px 0 5px}
+input,select{width:100%;padding:12px;border:1px solid #d1d5db;border-radius:10px;font:inherit;background:white}
+button{border:0;border-radius:11px;padding:12px 14px;font-weight:700;font-size:14px;background:#111827;color:white;width:100%;margin-top:12px}
+button.secondary{background:#e5e7eb;color:#111827}button.danger{background:#991b1b}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.tabs{display:flex;gap:7px;overflow:auto;margin:12px 0}
+.tabs button{width:auto;white-space:nowrap;margin:0;padding:10px 13px}
+.tabs button.active{background:#2563eb}
+.hidden{display:none}.positive{color:#047857}.negative{color:#b91c1c}
+.item{border-top:1px solid #e5e7eb;padding:10px 0;font-size:14px}
+.item strong{display:block}.pill{font-size:11px;background:#e5e7eb;padding:3px 7px;border-radius:20px}
+small{color:#6b7280}.note{font-size:12px;color:#6b7280;line-height:1.45}
+@media(min-width:560px){.grid{grid-template-columns:repeat(4,1fr)}}
+</style>
+</head>
+<body>
+<header><h1>Bitácora Uber</h1><div class="muted">Control de pedidos, saldos y ganancias</div></header>
+<div class="grid">
+ <div class="card"><small>Saldo en Uber</small><div class="metric" id="uber">₡0</div></div>
+ <div class="card"><small>Banco</small><div class="metric" id="bank">₡0</div></div>
+ <div class="card"><small>Efectivo en caja</small><div class="metric" id="cash">₡0</div></div>
+ <div class="card"><small>Ganancias históricas</small><div class="metric positive" id="earned">₡0</div></div>
+</div>
+<div class="card">
+ <h2>Registrar pedido</h2>
+ <label>Método de pago</label><select id="method"><option value="tarjeta">Tarjeta</option><option value="efectivo">Efectivo</option><option value="sinpe">SINPE Móvil</option></select>
+ <div class="row"><div><label>Costo del pedido (₡)</label><input id="cost" type="number" min="0" inputmode="numeric" placeholder="5000"></div>
+ <div><label>Ganancia del viaje (₡)</label><input id="fare" type="number" min="0" inputmode="numeric" placeholder="500"></div></div>
+ <div id="cashFields"><div class="row"><div><label>Cliente entrega (₡)</label><input id="received" type="number" min="0" inputmode="numeric" placeholder="5500"></div><div><label>Vuelto entregado (₡)</label><input id="change" type="number" min="0" inputmode="numeric" placeholder="0"></div></div></div>
+ <button onclick="addOrder()">Guardar pedido</button>
+ <div class="note">Tarjeta: suma la tarifa a Uber. Efectivo/SINPE: registra el cobro y descuenta de Uber el costo del pedido. La ganancia del viaje se acumula en el histórico.</div>
+</div>
+<div class="card">
+ <h2>Otros movimientos</h2>
+ <label>Movimiento</label><select id="moveType" onchange="moveFields()"><option value="withdraw">Retiro de Uber al banco</option><option value="float">Agregar efectivo propio a la caja</option><option value="bankin">Otro ingreso al banco</option><option value="cashout">Retirar efectivo de la caja</option><option value="adjust">Ajustar saldo Uber</option></select>
+ <label>Monto (₡)</label><input id="moveAmount" type="number" min="0" inputmode="numeric" placeholder="30000">
+ <label>Nota (opcional)</label><input id="moveNote" placeholder="Ej. depósito del martes">
+ <button onclick="addMove()">Guardar movimiento</button>
+</div>
+<div class="card">
+ <h2>Resumen</h2>
+ <div class="row"><div><small>Ganancias de hoy</small><div class="metric" id="today">₡0</div></div><div><small>Ganancias últimos 7 días</small><div class="metric" id="week">₡0</div></div></div>
+ <div class="note">Las ganancias históricas suman la tarifa de cada viaje. Los retiros y gastos personales no reducen ese acumulado. El efectivo inicial para dar vueltos tampoco cuenta como ganancia.</div>
+</div>
+<div class="card"><h2>Historial</h2><div id="history"><small>Aún no hay movimientos.</small></div><button class="secondary" onclick="exportCSV()">Exportar historial CSV</button><button class="secondary" onclick="backup()">Respaldar datos (JSON)</button><label>Restaurar respaldo JSON</label><input type="file" id="restoreFile" accept=".json,application/json" onchange="restore(event)"><button class="danger" onclick="resetAll()">Borrar toda la bitácora</button></div>
+<div class="card"><h2>Configurar saldos iniciales</h2>
+ <div class="row"><div><label>Uber (₡)</label><input id="initUber" type="number" inputmode="numeric"></div><div><label>Banco (₡)</label><input id="initBank" type="number" inputmode="numeric"></div></div>
+ <label>Efectivo inicial para vueltos (₡)</label><input id="initCash" type="number" inputmode="numeric">
+ <button onclick="setInitial()">Guardar saldos iniciales</button>
+ <div class="note">Configurá esto una sola vez al empezar. Si ya registraste pedidos, no vuelvas a establecer los saldos iniciales porque reemplazará los saldos actuales.</div>
+</div>
+<script>
+const KEY='bitacoraUberV1';
+let state=JSON.parse(localStorage.getItem(KEY)||'null')||{uber:0,bank:0,cash:0,earned:0,tx:[],started:false};
+const $=id=>document.getElementById(id), num=id=>Math.max(0,Math.round(Number($(id).value)||0));
+const fmt=n=>'₡'+Math.round(n||0).toLocaleString('es-CR');
+function save(){localStorage.setItem(KEY,JSON.stringify(state));render()}
+function render(){
+ $('uber').textContent=fmt(state.uber);$('bank').textContent=fmt(state.bank);$('cash').textContent=fmt(state.cash);$('earned').textContent=fmt(state.earned);
+ const now=new Date(), day=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime(), week=now.getTime()-7*86400000;
+ const gains=state.tx.filter(t=>t.kind==='pedido');
+ $('today').textContent=fmt(gains.filter(t=>t.time>=day).reduce((s,t)=>s+t.fare,0));
+ $('week').textContent=fmt(gains.filter(t=>t.time>=week).reduce((s,t)=>s+t.fare,0));
+ $('history').innerHTML=state.tx.slice().reverse().map(t=>`<div class="item"><strong>${esc(t.title)}</strong><span>${new Date(t.time).toLocaleString('es-CR')} · ${fmt(t.amount||t.fare||0)}</span><br><small>${esc(t.detail||'')}</small></div>`).join('')||'<small>Aún no hay movimientos.</small>';
+}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function addOrder(){
+ let method=$('method').value,cost=num('cost'),fare=num('fare');
+ if(fare<=0){alert('Ingresá la ganancia del viaje.');return}
+ let total=cost+fare, detail='';
+ if(method==='tarjeta'){state.uber+=fare;detail=`Tarjeta · pedido ${fmt(cost)} · tarifa ${fmt(fare)}; Uber acredita la tarifa.`}
+ else{
+   if(cost<=0){alert('Ingresá el costo del pedido.');return}
+   state.uber-=cost;
+   if(method==='efectivo'){
+     let received=num('received'),change=num('change');
+     if(received<total){alert('El monto entregado por el cliente no puede ser menor al pedido más el viaje.');return}
+     if(change>received){alert('El vuelto no puede superar lo recibido.');return}
+     state.cash+=received-change;detail=`Efectivo · total cobrado ${fmt(received)} · vuelto ${fmt(change)} · pedido ${fmt(cost)} · tarifa ${fmt(fare)}.`;
+   }else{state.bank+=total;detail=`SINPE · recibido en banco ${fmt(total)} · pedido ${fmt(cost)} · tarifa ${fmt(fare)}.`}
+ }
+ state.earned+=fare;state.tx.push({kind:'pedido',title:`Pedido ${method}`,fare,amount:total,time:Date.now(),detail});
+ ['cost','fare','received','change'].forEach(id=>$(id).value='');save();
+}
+function addMove(){
+ let type=$('moveType').value,amount=num('moveAmount'),note=$('moveNote').value.trim();if(amount<=0){alert('Ingresá un monto mayor que cero.');return}
+ let title='',detail=note;
+ if(type==='withdraw'){if(amount>state.uber){alert('El retiro supera el saldo registrado en Uber.');return}state.uber-=amount;state.bank+=amount;title='Retiro Uber al banco'}
+ if(type==='float'){state.cash+=amount;title='Aporte de efectivo propio a caja';detail=(note?note+' · ':'')+'No es ganancia.'}
+ if(type==='bankin'){state.bank+=amount;title='Ingreso al banco'}
+ if(type==='cashout'){if(amount>state.cash){alert('No hay suficiente efectivo en caja.');return}state.cash-=amount;title='Retiro de efectivo de caja'}
+ if(type==='adjust'){state.uber+=amount;title='Ajuste positivo de saldo Uber';detail=(note?note+' · ':'')+'Revisar contra la app de Uber.'}
+ state.tx.push({kind:'movimiento',title,amount,time:Date.now(),detail});$('moveAmount').value='';$('moveNote').value='';save();
+}
+function setInitial(){if(state.tx.length&&!confirm('Ya hay movimientos. ¿Seguro que querés reemplazar los saldos actuales?'))return;
+ state.uber=num('initUber');state.bank=num('initBank');state.cash=num('initCash');state.started=true;state.tx.push({kind:'inicio',title:'Saldos iniciales',amount:state.uber+state.bank+state.cash,time:Date.now(),detail:'Configuración inicial de saldos.'});save()}
+function exportCSV(){let rows=[['fecha','tipo','monto','detalle'],...state.tx.map(t=>[new Date(t.time).toISOString(),t.title,t.amount||t.fare||0,t.detail||''])];let csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n');download('bitacora-uber.csv',csv,'text/csv')}
+function backup(){download('respaldo-bitacora-uber.json',JSON.stringify(state,null,2),'application/json')}
+function download(name,data,type){let a=document.createElement('a'),url=URL.createObjectURL(new Blob([data],{type}));a.href=url;a.download=name;a.click();URL.revokeObjectURL(url)}
+function restore(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let s=JSON.parse(r.result);if(!Array.isArray(s.tx))throw 0;state=s;save();alert('Respaldo restaurado.')}catch(_){alert('El archivo no es un respaldo válido.')}};r.readAsText(f)}
+function resetAll(){if(confirm('Esto borrará permanentemente los saldos y el historial de este dispositivo. ¿Continuar?')){localStorage.removeItem(KEY);state={uber:0,bank:0,cash:0,earned:0,tx:[],started:false};render()}}
+$('method').addEventListener('change',()=>{$('cashFields').style.display=$('method').value==='efectivo'?'block':'none'});
+$('cashFields').style.display='block';render();
+if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
